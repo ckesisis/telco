@@ -39,6 +39,7 @@ const settingsItems = [
   { href: "/settings/prospect-services", label: "Υπηρεσίες prospecting" },
   { href: "/settings/users", label: "Χρήστες" },
   { href: "/settings/lead-distribution", label: "Μοίρασμα leads" },
+  { href: "/settings/couriers", label: "Couriers" },
   { href: "/settings/organization", label: "Οργανισμός" },
 ];
 

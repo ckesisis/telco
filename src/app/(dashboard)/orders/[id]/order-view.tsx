@@ -105,6 +105,9 @@ export function OrderView({
   canEdit,
   canEditBackOffice,
   canManageShipments,
+  voucherReady,
+  voucherMissing,
+  defaultPickupDate,
 }: {
   order: OrderRecord;
   statuses: Status[];
@@ -112,6 +115,9 @@ export function OrderView({
   canEdit: boolean;
   canEditBackOffice: boolean;
   canManageShipments: boolean;
+  voucherReady: boolean;
+  voucherMissing: string[];
+  defaultPickupDate: string;
 }) {
   const { customer, lead, applications } = order;
   const total = applications.reduce(
@@ -143,6 +149,10 @@ export function OrderView({
             <OrderCourier
               orderId={order.id}
               canManage={canManageShipments}
+              voucherReady={voucherReady}
+              voucherMissing={voucherMissing}
+              defaultComments={order.shippingAddress?.notes?.trim() ?? ""}
+              defaultPickupDate={defaultPickupDate}
               shipments={order.shipments.map((shipment) => ({
                 id: shipment.id,
                 carrier: shipment.carrier,

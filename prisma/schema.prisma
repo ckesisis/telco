@@ -118,6 +118,7 @@ model Organization {
   prospectServices        ProspectService[]
   prospectContracts       ProspectContract[]
   orderShipments          OrderShipment[]
+  courierSettings         CourierSettings?
 
   @@map("organization")
 }
@@ -220,6 +221,11 @@ enum ContractDeliveryMethod {
 enum CourierCarrier {
   speedex
   acs
+}
+
+enum CourierEnvironment {
+  demo
+  production
 }
 
 enum ESignChannel {
@@ -454,6 +460,29 @@ model OrderShipment {
   @@index([organizationId])
   @@index([orderId])
   @@map("order_shipment")
+}
+
+model CourierSettings {
+  id             String             @id @default(cuid())
+  organizationId String             @unique
+  organization   Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  speedexEnv     CourierEnvironment @default(demo)
+  speedexUser    String?
+  speedexPass    String?
+  speedexAgreementId String?
+  speedexCustomerId  String?
+  acsEnv         CourierEnvironment @default(demo)
+  acsApiKey      String?
+  acsCompanyId   String?
+  acsCompanyPass String?
+  acsUserId      String?
+  acsUserPass    String?
+  acsBillingCode String?
+  acsSender      String?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  @@map("courier_settings")
 }
 
 model Application {

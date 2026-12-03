@@ -10,6 +10,8 @@ import {
   updateApplicationDetails,
   addOrderShipment,
   deleteOrderShipment,
+  createOrderVoucher,
+  printOrderShipmentLabel,
 } from "@/lib/services/order.service";
 
 export const GET = withAuth(async (req, ctx) => {
@@ -63,6 +65,15 @@ export const POST = withAuth(async (req, ctx) => {
     if (body.action === "delete-shipment") {
       await deleteOrderShipment(ctx.organizationId, ctx, body.id);
       return jsonOk({ ok: true });
+    }
+    if (body.action === "create-voucher") {
+      return jsonOk(
+        await createOrderVoucher(ctx.organizationId, ctx, body.orderId, body),
+        201
+      );
+    }
+    if (body.action === "print-shipment-label") {
+      return jsonOk(await printOrderShipmentLabel(ctx.organizationId, ctx, body.id));
     }
     const order = await createOrder(ctx.organizationId, ctx, body);
     return jsonOk(order, 201);

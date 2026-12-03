@@ -25,6 +25,13 @@ import {
 import { readCourierCarrier } from "@/config/courier-carriers";
 import { readPortingNumber } from "@/lib/phone";
 import { readAmount } from "@/lib/utils";
+import { athensTodayYmd } from "@/lib/couriers/dates";
+import {
+  createCarrierVoucher,
+  printCarrierLabel,
+  voucherReadiness,
+} from "@/lib/couriers/create-voucher";
+import type { CourierCarrier } from "@/generated/prisma/client";
 
 type ApplicationInput = {
   productLine: string;
@@ -677,4 +684,134 @@ export async function deleteOrderShipment(organizationId: string, ctx: ApiContex
   if (!canManageShipments(ctx.role)) throw new Error("Δεν έχετε δικαίωμα");
   const { count } = await db.orderShipment.deleteMany({ where: { id, organizationId } });
   if (count === 0) throw new Error("Η αποστολή δεν βρέθηκε");
+}
+
+function readPositiveInt(value: unknown, fallback: number) {
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n) || n < 1) return fallback;
+  return Math.floor(n);
+}
+
+function readWeight(value: unknown, carrier: CourierCarrier) {
+  const fallback = carrier === "speedex" ? 2 : 0.5;
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n) || n <= 0) return fallback;
+  return Math.round(n * 100) / 100;
+}
+
+function readCod(value: unknown) {
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return Math.round(n * 100) / 100;
+}
+
+function readPickupDate(value: unknown) {
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())) {
+    return value.trim();
+  }
+  return athensTodayYmd();
+}
+
+type VoucherPdf = { pdfBase64: string; filename: string; printError?: string };
+
+async function fetchLabelPdf(
+  organizationId: string,
+  carrier: CourierCarrier,
+  voucherNo: string
+): Promise<VoucherPdf> {
+  try {
+    const pdfBase64 = await printCarrierLabel(organizationId, carrier, voucherNo);
+    return { pdfBase64, filename: `voucher-${voucherNo}.pdf` };
+  } catch (err) {
+    return {
+      pdfBase64: "",
+      filename: `voucher-${voucherNo}.pdf`,
+      printError: err instanceof Error ? err.message : "Αποτυχία εκτύπωσης",
+    };
+  }
+}
+
+export async function createOrderVoucher(
+  organizationId: string,
+  ctx: ApiContext,
+  orderId: string,
+  data: {
+    carrier?: unknown;
+    pieces?: unknown;
+    weightKg?: unknown;
+    codEuros?: unknown;
+    comments?: unknown;
+    pickupDate?: unknown;
+  }
+) {
+  if (!canManageShipments(ctx.role)) throw new Error("Δεν έχετε δικαίωμα");
+  const order = await getOrder(organizationId, orderId);
+  if (!order) throw new Error("Η παραγγελία δεν βρέθηκε");
+
+  const { ready, missing, recipient } = voucherReadiness({
+    orderRef: order.orderRef,
+    customer: order.customer,
+    shippingAddress: order.shippingAddress,
+  });
+  if (!ready || !recipient) {
+    throw new Error(`Ατελή στοιχεία αποστολής: ${missing.join(", ")}`);
+  }
+
+  const carrier = readCourierCarrier(data.carrier);
+  const pieces = readPositiveInt(data.pieces, 1);
+  const weightKg = readWeight(data.weightKg, carrier);
+  const codEuros = readCod(data.codEuros);
+  const comments =
+    optionalText(data.comments) ??
+    order.shippingAddress?.notes?.trim() ??
+    null;
+  const pickupDate = carrier === "acs" ? readPickupDate(data.pickupDate) : athensTodayYmd();
+
+  const { voucherNo } = await createCarrierVoucher(organizationId, {
+    carrier,
+    orderRef: order.orderRef,
+    recipient,
+    pieces,
+    weightKg,
+    codEuros,
+    comments,
+    pickupDate,
+  });
+
+  const shipment = await db.orderShipment.create({
+    data: {
+      organizationId,
+      orderId,
+      carrier,
+      trackingNumber: voucherNo,
+      comments,
+      createdById: ctx.userId === "api-key" ? null : ctx.userId,
+    },
+    include: { createdBy: true },
+  });
+
+  const label = await fetchLabelPdf(organizationId, carrier, voucherNo);
+  return { shipment, ...label };
+}
+
+export async function printOrderShipmentLabel(
+  organizationId: string,
+  ctx: ApiContext,
+  shipmentId: string
+) {
+  if (!canManageShipments(ctx.role)) throw new Error("Δεν έχετε δικαίωμα");
+  const shipment = await db.orderShipment.findFirst({
+    where: { id: shipmentId, organizationId },
+  });
+  if (!shipment) throw new Error("Η αποστολή δεν βρέθηκε");
+
+  const pdfBase64 = await printCarrierLabel(
+    organizationId,
+    shipment.carrier,
+    shipment.trackingNumber
+  );
+  return {
+    pdfBase64,
+    filename: `voucher-${shipment.trackingNumber}.pdf`,
+  };
 }

@@ -5,6 +5,8 @@ import { requireAuthContext } from "@/lib/tenancy";
 import { getOrder } from "@/lib/services/order.service";
 import { listAppStatuses, listOffers, listSources } from "@/lib/services/catalog.service";
 import { canEditBackOfficeFields, canEditOrder, canManageShipments } from "@/config/roles";
+import { athensTodayYmd } from "@/lib/couriers/dates";
+import { voucherReadiness } from "@/lib/couriers/create-voucher";
 import { editableOffers } from "@/components/orders/editable-application";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
@@ -27,6 +29,11 @@ export default async function OrderDetailPage({
   ]);
   if (!order) notFound();
   const canEdit = canEditOrder(ctx, order);
+  const voucher = voucherReadiness({
+    orderRef: order.orderRef,
+    customer: order.customer,
+    shippingAddress: order.shippingAddress,
+  });
   const offers = editableOffers(
     activeOffers.map(({ id, name, productLine }) => ({ id, name, productLine })),
     order.applications.map((app) => app.offer)
@@ -78,6 +85,9 @@ export default async function OrderDetailPage({
         canEdit={canEdit}
         canEditBackOffice={canEditBackOfficeFields(ctx.role)}
         canManageShipments={canManageShipments(ctx.role)}
+        voucherReady={voucher.ready}
+        voucherMissing={voucher.missing}
+        defaultPickupDate={athensTodayYmd()}
       />
     </div>
   );
