@@ -1,4 +1,5 @@
 import { lookup } from "node:dns/promises";
+import type { IncomingHttpHeaders } from "node:http";
 import https from "node:https";
 import { config } from "dotenv";
 
@@ -55,7 +56,7 @@ function request(
 ): Promise<{
   statusCode?: number;
   statusMessage?: string;
-  headers: https.IncomingHttpHeaders;
+  headers: IncomingHttpHeaders;
   rawBody: string;
   remoteAddress?: string;
   remotePort?: number;
