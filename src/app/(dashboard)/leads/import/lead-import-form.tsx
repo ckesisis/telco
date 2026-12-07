@@ -45,7 +45,14 @@ type ImportField =
 
 const NONE = "__none__";
 
-const FIELDS: { key: ImportField; label: string; required?: boolean; aliases: string[] }[] = [
+type ImportFieldDef = {
+  key: ImportField;
+  label: string;
+  required?: boolean;
+  aliases: string[];
+};
+
+const CORE_FIELDS: ImportFieldDef[] = [
   { key: "phone", label: "Τηλέφωνο", required: true, aliases: ["phone", "phone_number", "phonenumber", "mobile", "msisdn", "τηλέφωνο", "τηλ"] },
   { key: "firstName", label: "Όνομα", aliases: ["firstname", "first_name", "όνομα"] },
   { key: "lastName", label: "Επώνυμο", aliases: ["lastname", "last_name", "επώνυμο"] },
@@ -53,7 +60,20 @@ const FIELDS: { key: ImportField; label: string; required?: boolean; aliases: st
   {
     key: "postalCode",
     label: "Τ.Κ.",
-    aliases: ["postalcode", "postal_code", "zip", "zipcode", "tk", "τκ", "τ.κ."],
+    aliases: [
+      "postalcode",
+      "postal_code",
+      "postcode",
+      "zip",
+      "zipcode",
+      "zip_code",
+      "tk",
+      "τκ",
+      "τ.κ.",
+      "ταχυδρομικός",
+      "ταχυδρομικος",
+      "ταχυδρομικός κωδικός",
+    ],
   },
   {
     key: "previousProvider",
@@ -62,6 +82,9 @@ const FIELDS: { key: ImportField; label: string; required?: boolean; aliases: st
   },
   { key: "notes", label: "Σημειώσεις", aliases: ["notes", "note"] },
   { key: "externalId", label: "Εξωτερικό ID", aliases: ["externalid", "external_id", "id"] },
+];
+
+const ATTRIBUTION_FIELDS: ImportFieldDef[] = [
   { key: "campaignName", label: "Campaign", aliases: ["campaignname", "campaign_name"] },
   { key: "adsetName", label: "Ad set", aliases: ["adsetname", "adset_name"] },
   { key: "adName", label: "Ad", aliases: ["adname", "ad_name"] },
@@ -72,13 +95,10 @@ const FIELDS: { key: ImportField; label: string; required?: boolean; aliases: st
   { key: "utmTerm", label: "UTM term", aliases: ["utmterm", "utm_term"] },
 ];
 
+const FIELDS = [...CORE_FIELDS, ...ATTRIBUTION_FIELDS];
+
 function cleanHeader(key: string) {
   return key.replace(/^\uFEFF/, "").trim();
-}
-
-function guessHeader(headers: string[], aliases: string[]) {
-  const wanted = new Set(aliases.map((alias) => alias.toLowerCase()));
-  return headers.find((header) => wanted.has(header.toLowerCase())) ?? "";
 }
 
 function cellValue(row: Record<string, unknown>, header: string) {
@@ -86,6 +106,64 @@ function cellValue(row: Record<string, unknown>, header: string) {
   const value = row[header];
   if (value == null) return "";
   return String(value).trim();
+}
+
+function normalizeHeader(header: string) {
+  return header
+    .replace(/^\uFEFF/, "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "");
+}
+
+function guessHeader(headers: string[], aliases: string[]) {
+  const wanted = new Set(aliases.map((alias) => normalizeHeader(alias)));
+  return headers.find((header) => wanted.has(normalizeHeader(header))) ?? "";
+}
+
+function FieldMappingRow({
+  field,
+  headers,
+  rows,
+  mapping,
+  onMappingChange,
+  disabled,
+}: {
+  field: ImportFieldDef;
+  headers: string[];
+  rows: Array<Record<string, unknown>>;
+  mapping: Partial<Record<ImportField, string>>;
+  onMappingChange: (key: ImportField, header: string) => void;
+  disabled: boolean;
+}) {
+  const sample = cellValue(rows[0] ?? {}, mapping[field.key] ?? "");
+  return (
+    <div key={field.key} className="space-y-1">
+      <Label className="text-xs text-slate-500">
+        {field.label}
+        {field.required ? " *" : ""}
+      </Label>
+      <Select
+        disabled={disabled}
+        value={mapping[field.key] || NONE}
+        onValueChange={(value) => onMappingChange(field.key, value === NONE ? "" : value)}
+      >
+        <SelectTrigger>
+          <SelectValue placeholder={disabled ? "Ανεβάστε αρχείο" : "—"} />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={NONE}>—</SelectItem>
+          {headers.map((header) => (
+            <SelectItem key={header} value={header}>
+              {header}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {sample && <p className="truncate text-xs text-slate-400">{sample}</p>}
+    </div>
+  );
 }
 
 export default function LeadImportForm({
@@ -206,7 +284,7 @@ export default function LeadImportForm({
     <div>
       <PageHeader
         title="Εισαγωγή Leads"
-        description="Ανεβάστε το αρχείο και αντιστοιχίστε κάθε στήλη στο πεδίο του lead. Το τηλέφωνο είναι υποχρεωτικό."
+        description="Ανεβάστε CSV/XLSX και αντιστοιχίστε τις στήλες (τηλέφωνο, όνομα, Τ.Κ., κ.λπ.). Το τηλέφωνο είναι υποχρεωτικό· ο Τ.Κ. είναι προαιρετικός 5ψήφιος κωδικός."
       />
       <Card className="max-w-2xl">
         <CardContent className="space-y-4 pt-6">
@@ -232,48 +310,46 @@ export default function LeadImportForm({
           {rows.length > 0 && (
             <p className="text-sm text-slate-500">Βρέθηκαν {rows.length} γραμμές</p>
           )}
-          {headers.length > 0 && (
+          <div className="space-y-4">
             <div className="space-y-3">
-              <Label>Αντιστοίχιση στηλών</Label>
+              <Label>Αντιστοίχιση στηλών — βασικά στοιχεία</Label>
               <div className="grid gap-3 sm:grid-cols-2">
-                {FIELDS.map((field) => {
-                  const sample = cellValue(rows[0] ?? {}, mapping[field.key] ?? "");
-                  return (
-                    <div key={field.key} className="space-y-1">
-                      <Label className="text-xs text-slate-500">
-                        {field.label}
-                        {field.required ? " *" : ""}
-                      </Label>
-                      <Select
-                        value={mapping[field.key] || NONE}
-                        onValueChange={(value) =>
-                          setMapping((current) => ({
-                            ...current,
-                            [field.key]: value === NONE ? "" : value,
-                          }))
-                        }
-                      >
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value={NONE}>—</SelectItem>
-                          {headers.map((header) => (
-                            <SelectItem key={header} value={header}>
-                              {header}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      {sample && (
-                        <p className="truncate text-xs text-slate-400">{sample}</p>
-                      )}
-                    </div>
-                  );
-                })}
+                {CORE_FIELDS.map((field) => (
+                  <FieldMappingRow
+                    key={field.key}
+                    field={field}
+                    headers={headers}
+                    rows={rows}
+                    mapping={mapping}
+                    disabled={headers.length === 0}
+                    onMappingChange={(key, header) =>
+                      setMapping((current) => ({ ...current, [key]: header }))
+                    }
+                  />
+                ))}
               </div>
             </div>
-          )}
+            {headers.length > 0 && (
+              <div className="space-y-3">
+                <Label>Campaign / UTM (προαιρετικά)</Label>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {ATTRIBUTION_FIELDS.map((field) => (
+                    <FieldMappingRow
+                      key={field.key}
+                      field={field}
+                      headers={headers}
+                      rows={rows}
+                      mapping={mapping}
+                      disabled={false}
+                      onMappingChange={(key, header) =>
+                        setMapping((current) => ({ ...current, [key]: header }))
+                      }
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
           {canShare && headers.length > 0 && (
             <LeadImportShareStep
               agents={agents}

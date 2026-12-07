@@ -38,7 +38,7 @@ export function DataTable({
   rows,
   nowrap = false,
 }: {
-  headers: string[];
+  headers: React.ReactNode[];
   rows: React.ReactNode[][];
   /** Keep every cell on one line; the table scrolls horizontally instead. */
   nowrap?: boolean;
@@ -48,8 +48,8 @@ export function DataTable({
       <table className={cn("w-full text-sm", nowrap && "whitespace-nowrap")}>
         <thead className="bg-slate-50 text-left text-slate-500">
           <tr>
-            {headers.map((header) => (
-              <th key={header} className="px-4 py-3 font-medium">
+            {headers.map((header, index) => (
+              <th key={index} className="px-4 py-3 font-medium">
                 {header}
               </th>
             ))}

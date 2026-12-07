@@ -8,7 +8,7 @@ export const LEAD_COLUMNS = [
   { id: "status", label: "Κατάσταση", defaultVisible: true },
   { id: "createdAt", label: "Ημ/νία", defaultVisible: true },
   { id: "email", label: "Email", defaultVisible: false },
-  { id: "postalCode", label: "Τ.Κ.", defaultVisible: false },
+  { id: "postalCode", label: "Τ.Κ.", defaultVisible: true },
   { id: "previousProvider", label: "Προηγούμενος Πάροχος", defaultVisible: true },
   { id: "contractExpiry", label: "Λήξη συμβολαίου", defaultVisible: true },
   { id: "agent", label: "Agent", defaultVisible: false },

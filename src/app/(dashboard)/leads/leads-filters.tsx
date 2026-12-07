@@ -253,8 +253,8 @@ export function LeadsFilters({
         </Field>
         <Field label="Ταξινόμηση">
           <select name="sort" defaultValue={filters.sort} className={controlClass}>
-            <option value="">Νεότερα</option>
-            <option value="postal">Τ.Κ.</option>
+            <option value="">Νεότερα πρώτα</option>
+            <option value="postal">Τ.Κ. (postcode)</option>
           </select>
         </Field>
       </div>

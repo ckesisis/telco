@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { ArrowDown, ArrowUpDown } from "lucide-react";
 import { DataTable } from "@/components/shared/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,6 +15,7 @@ import {
   type LeadColumnId,
   type LeadColumnPref,
 } from "@/lib/lead-columns";
+import { cn } from "@/lib/utils";
 
 export type LeadTableRow = {
   id: string;
@@ -37,6 +39,45 @@ export type LeadTableRow = {
 };
 
 const LABELS = new Map<string, string>(LEAD_COLUMNS.map((column) => [column.id, column.label]));
+
+const SORTABLE_COLUMNS = new Set<LeadColumnId>(["postalCode", "createdAt"]);
+
+function headerCell(columnId: LeadColumnId, label: string, filters: LeadFilters) {
+  if (!SORTABLE_COLUMNS.has(columnId)) return label;
+
+  if (columnId === "postalCode") {
+    const active = filters.sort === "postal";
+    return (
+      <Link
+        href={leadsHref({ ...filters, sort: active ? "" : "postal" }, 1)}
+        className="inline-flex items-center gap-1 hover:text-slate-800"
+        title="Ταξινόμηση κατά Τ.Κ."
+      >
+        {label}
+        {active ? (
+          <ArrowDown className="h-3.5 w-3.5 text-slate-900" aria-hidden />
+        ) : (
+          <ArrowUpDown className="h-3.5 w-3.5 opacity-60" aria-hidden />
+        )}
+      </Link>
+    );
+  }
+
+  const active = filters.sort !== "postal";
+  return (
+    <Link
+      href={leadsHref({ ...filters, sort: "" }, 1)}
+      className={cn(
+        "inline-flex items-center gap-1 hover:text-slate-800",
+        active && "font-semibold text-slate-900"
+      )}
+      title="Νεότερα πρώτα"
+    >
+      {label}
+      {!active && <ArrowUpDown className="h-3.5 w-3.5 opacity-60" aria-hidden />}
+    </Link>
+  );
+}
 
 function cell(
   lead: LeadTableRow,
@@ -144,17 +185,33 @@ export function LeadsTable({
         campaigns={campaigns}
         prospectServices={prospectServices}
         actions={
-          <ColumnPicker
-            columns={columns}
-            labels={LABELS}
-            onChange={(next) => void persist(next)}
-            error={error}
-          />
+          <div className="flex shrink-0 flex-col items-stretch gap-2 sm:flex-row sm:items-center">
+            <Button
+              asChild
+              variant={filters.sort === "postal" ? "secondary" : "outline"}
+              className="h-10"
+            >
+              <Link href={leadsHref({ ...filters, sort: filters.sort === "postal" ? "" : "postal" }, 1)}>
+                Ταξινόμηση: Τ.Κ.
+              </Link>
+            </Button>
+            <ColumnPicker
+              columns={columns}
+              labels={LABELS}
+              onChange={(next) => void persist(next)}
+              error={error}
+            />
+          </div>
         }
       />
       <DataTable
         nowrap
-        headers={[...visible.map((column) => LABELS.get(column.id) ?? column.id), ""]}
+        headers={[
+          ...visible.map((column) =>
+            headerCell(column.id, LABELS.get(column.id) ?? column.id, filters)
+          ),
+          "",
+        ]}
         rows={leads.map((lead) => [
           ...visible.map((column) => cell(lead, column.id, agents)),
           <Link
