@@ -34,6 +34,8 @@ export default async function LeadsPage({
     provider?: string;
     expFrom?: string;
     expTo?: string;
+    postal?: string;
+    sort?: string;
     page?: string;
   }>;
 }) {
@@ -51,12 +53,16 @@ export default async function LeadsPage({
   const provider = params.provider?.trim() ?? "";
   const expFrom = monthParam(params.expFrom);
   const expTo = monthParam(params.expTo);
+  const postal = params.postal?.trim() ?? "";
+  const sort = params.sort === "postal" ? "postal" : "";
   const filters: LeadFilters = {
     q: query,
     status,
     from,
     to,
     campaign,
+    postal,
+    sort,
     service,
     contract,
     provider,
@@ -76,6 +82,8 @@ export default async function LeadsPage({
       provider: provider || undefined,
       expFrom: expFrom || undefined,
       expTo: expTo || undefined,
+      postal: postal || undefined,
+      sort: sort || undefined,
       page: Number.isFinite(requestedPage) ? requestedPage : 1,
     }),
     getLeadColumnPreferences(ctx.userId),
@@ -89,7 +97,18 @@ export default async function LeadsPage({
     .map((member) => ({ userId: member.userId, name: member.user.name }));
   const { leads, total, page, pageCount } = result;
   const filtered = Boolean(
-    query || status.length > 0 || from || to || campaign || service || contract || provider || expFrom || expTo
+    query ||
+      status.length > 0 ||
+      from ||
+      to ||
+      campaign ||
+      postal ||
+      sort === "postal" ||
+      service ||
+      contract ||
+      provider ||
+      expFrom ||
+      expTo
   );
 
   // Expiry cell: the filtered service's contract, otherwise every known contract, soonest first.
@@ -157,6 +176,7 @@ export default async function LeadsPage({
           phone: lead.phone,
           name: [lead.firstName, lead.lastName].filter(Boolean).join(" ") || "—",
           email: lead.email || "—",
+          postalCode: lead.postalCode || "—",
           previousProvider: lead.previousProvider || "—",
           contractExpiry: contractExpiry(lead),
           source: lead.source.name,

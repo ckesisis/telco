@@ -2,6 +2,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import type { ApiContext } from "@/lib/api/handler";
 import { seesAllRecords } from "@/config/roles";
 import { db } from "@/lib/db";
+import { postalPrefixFilter, type LeadSort } from "@/lib/lead-postal";
 import { getLead } from "@/lib/services/lead.service";
 
 export const CALL_QUEUE_PAGE_SIZE = 25;
@@ -10,11 +11,36 @@ type CallQueueFilters = {
   search?: string;
   status?: string | string[];
   campaign?: string;
+  postal?: string;
+  sort?: LeadSort;
   from?: string;
   to?: string;
   duePage?: number;
   scheduledPage?: number;
 };
+
+function queueOrderBy(
+  sort: LeadSort | undefined,
+  bucket: "due" | "scheduled"
+): Prisma.LeadOrderByWithRelationInput | Prisma.LeadOrderByWithRelationInput[] {
+  if (sort === "postal") {
+    if (bucket === "due") {
+      return [
+        { postalCode: { sort: "asc", nulls: "last" } },
+        { callbackAt: "asc" },
+        { createdAt: "asc" },
+      ];
+    }
+    return [
+      { postalCode: { sort: "asc", nulls: "last" } },
+      { callbackAt: "asc" },
+    ];
+  }
+  if (bucket === "due") {
+    return [{ callbackAt: "asc" }, { createdAt: "asc" }];
+  }
+  return { callbackAt: "asc" };
+}
 
 function statusIds(status?: string | string[]) {
   const values = Array.isArray(status) ? status : status ? [status] : [];
@@ -41,6 +67,7 @@ function searchClause(search?: string): Prisma.LeadWhereInput | undefined {
     OR: [
       { phone: { contains: term } },
       ...(digits.length >= 3 && digits !== term ? [{ phone: { contains: digits } }] : []),
+      ...(digits.length > 0 ? [{ postalCode: { startsWith: digits } }] : []),
       { firstName: { contains: term, mode: "insensitive" } },
       { lastName: { contains: term, mode: "insensitive" } },
       { email: { contains: term, mode: "insensitive" } },
@@ -63,6 +90,7 @@ function queueWhere(
   const from = filters?.from ? dayStart(filters.from) : null;
   const to = filters?.to ? dayEnd(filters.to) : null;
   const search = searchClause(filters?.search);
+  const postalPrefix = postalPrefixFilter(filters?.postal);
   return {
     organizationId,
     ...(seesAllRecords(ctx.role) ? {} : { assignedUserId: ctx.userId }),
@@ -74,6 +102,7 @@ function queueWhere(
       ...(statuses.length > 0 ? { id: { in: statuses } } : {}),
     },
     ...(filters?.campaign ? { campaignName: filters.campaign } : {}),
+    ...(postalPrefix && { postalCode: { startsWith: postalPrefix } }),
     ...((from || to) && {
       createdAt: {
         ...(from ? { gte: from } : {}),
@@ -119,15 +148,16 @@ export async function listCallQueue(
   const now = new Date();
   const base = queueWhere(organizationId, ctx, filters);
 
+  const sort = filters?.sort;
   const [due, scheduled] = await Promise.all([
     listBucket(
       { ...base, OR: [{ callbackAt: null }, { callbackAt: { lte: now } }] },
-      [{ callbackAt: "asc" }, { createdAt: "asc" }],
+      queueOrderBy(sort, "due"),
       filters?.duePage ?? 1
     ),
     listBucket(
       { ...base, callbackAt: { gt: now } },
-      { callbackAt: "asc" },
+      queueOrderBy(sort, "scheduled"),
       filters?.scheduledPage ?? 1
     ),
   ]);

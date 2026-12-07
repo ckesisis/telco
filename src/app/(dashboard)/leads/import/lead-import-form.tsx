@@ -30,6 +30,7 @@ type ImportField =
   | "firstName"
   | "lastName"
   | "email"
+  | "postalCode"
   | "previousProvider"
   | "notes"
   | "externalId"
@@ -49,6 +50,11 @@ const FIELDS: { key: ImportField; label: string; required?: boolean; aliases: st
   { key: "firstName", label: "Όνομα", aliases: ["firstname", "first_name", "όνομα"] },
   { key: "lastName", label: "Επώνυμο", aliases: ["lastname", "last_name", "επώνυμο"] },
   { key: "email", label: "Email", aliases: ["email"] },
+  {
+    key: "postalCode",
+    label: "Τ.Κ.",
+    aliases: ["postalcode", "postal_code", "zip", "zipcode", "tk", "τκ", "τ.κ."],
+  },
   {
     key: "previousProvider",
     label: "Προηγούμενος Πάροχος",
@@ -145,6 +151,7 @@ export default function LeadImportForm({
         firstName: values.firstName || undefined,
         lastName: values.lastName || undefined,
         email: values.email || undefined,
+        postalCode: values.postalCode || undefined,
         previousProvider: values.previousProvider || undefined,
         notes: values.notes || undefined,
         externalId: values.externalId || undefined,

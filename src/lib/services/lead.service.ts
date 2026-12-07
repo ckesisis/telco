@@ -1,6 +1,17 @@
+import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import type { ApiContext } from "@/lib/api/handler";
-import { findCustomerByPhone, createCustomer } from "@/lib/services/customer.service";
+import {
+  normalizeLeadPostalCode,
+  postalPrefixFilter,
+  readLeadPostalInput,
+  type LeadSort,
+} from "@/lib/lead-postal";
+import {
+  findCustomerByPhone,
+  createCustomer,
+  updateCustomer,
+} from "@/lib/services/customer.service";
 import {
   getActiveAgentIds,
   pickDistributedAgent,
@@ -33,10 +44,12 @@ const leadListInclude = {
 
 export const LEAD_PAGE_SIZE = 25;
 
-type LeadListFilters = {
+export type LeadListFilters = {
   status?: string | string[];
   search?: string;
   campaign?: string;
+  postal?: string;
+  sort?: LeadSort;
   from?: string;
   to?: string;
   service?: string;
@@ -46,6 +59,18 @@ type LeadListFilters = {
   expFrom?: string;
   expTo?: string;
 };
+
+export function leadListOrderBy(
+  sort?: LeadSort
+): Prisma.LeadOrderByWithRelationInput | Prisma.LeadOrderByWithRelationInput[] {
+  if (sort === "postal") {
+    return [
+      { postalCode: { sort: "asc", nulls: "last" } },
+      { createdAt: "desc" },
+    ];
+  }
+  return { createdAt: "desc" };
+}
 
 function statusIds(status?: string | string[]) {
   const values = Array.isArray(status) ? status : status ? [status] : [];
@@ -73,12 +98,14 @@ function leadListWhere(organizationId: string, ctx: ApiContext, filters?: LeadLi
   const access = seesAllRecords(ctx.role)
     ? []
     : [{ OR: [{ assignedUserId: ctx.userId }, { assignedUserId: null }] }];
+  const postalPrefix = postalPrefixFilter(filters?.postal);
   const match = search
     ? [
         {
           OR: [
             { phone: { contains: search } },
             ...(digits.length >= 3 && digits !== search ? [{ phone: { contains: digits } }] : []),
+            ...(digits.length > 0 ? [{ postalCode: { startsWith: digits } }] : []),
             { firstName: { contains: search, mode: "insensitive" as const } },
             { lastName: { contains: search, mode: "insensitive" as const } },
             { email: { contains: search, mode: "insensitive" as const } },
@@ -109,6 +136,7 @@ function leadListWhere(organizationId: string, ctx: ApiContext, filters?: LeadLi
     organizationId,
     ...(statuses.length > 0 && { statusId: { in: statuses } }),
     ...(filters?.campaign && { campaignName: filters.campaign }),
+    ...(postalPrefix && { postalCode: { startsWith: postalPrefix } }),
     ...((from || to) && {
       createdAt: {
         ...(from && { gte: from }),
@@ -122,12 +150,12 @@ function leadListWhere(organizationId: string, ctx: ApiContext, filters?: LeadLi
 export async function listLeads(
   organizationId: string,
   ctx: ApiContext,
-  filters?: { status?: string; search?: string }
+  filters?: { status?: string; search?: string; sort?: LeadSort }
 ) {
   return db.lead.findMany({
     where: leadListWhere(organizationId, ctx, filters),
     include: leadListInclude,
-    orderBy: { createdAt: "desc" },
+    orderBy: leadListOrderBy(filters?.sort),
     take: 200,
   });
 }
@@ -144,7 +172,7 @@ export async function listLeadsPage(
   const leads = await db.lead.findMany({
     where,
     include: leadListInclude,
-    orderBy: { createdAt: "desc" },
+    orderBy: leadListOrderBy(filters.sort),
     skip: (page - 1) * LEAD_PAGE_SIZE,
     take: LEAD_PAGE_SIZE,
   });
@@ -220,6 +248,7 @@ export async function createLead(
     email?: string | null;
     notes?: string | null;
     previousProvider?: string | null;
+    postalCode?: string | null;
     assignedUserId?: string | null;
     externalId?: string | null;
     payload?: Record<string, unknown> | null;
@@ -245,6 +274,12 @@ export async function createLead(
     ? readLeadAttribution(data as Record<string, unknown>)
     : EMPTY_ATTRIBUTION;
 
+  const record = data as Record<string, unknown>;
+  const postalRaw =
+    data.postalCode !== undefined ? data.postalCode : readLeadPostalInput(record);
+  const postalCode =
+    postalRaw === undefined ? undefined : normalizeLeadPostalCode(postalRaw);
+
   return db.lead.create({
     data: {
       organizationId,
@@ -254,6 +289,7 @@ export async function createLead(
       lastName: data.lastName,
       email: data.email,
       notes: data.notes,
+      ...(postalCode !== undefined && { postalCode }),
       previousProvider: readPreviousProvider(
         data.previousProvider ??
           (data as { previous_provider?: unknown }).previous_provider
@@ -306,6 +342,9 @@ export async function updateLead(
   if (typeof data.firstName === "string") next.firstName = data.firstName;
   if (typeof data.lastName === "string") next.lastName = data.lastName;
   if (typeof data.email === "string") next.email = data.email;
+  if ("postalCode" in data) {
+    next.postalCode = normalizeLeadPostalCode(data.postalCode);
+  }
   if ("assignedUserId" in data) {
     if (!seesAllRecords(ctx.role)) {
       throw new Error("Δεν μπορείτε να αλλάξετε τον agent");
@@ -356,8 +395,14 @@ export async function convertLead(
         lastName: lead.lastName ?? "",
         contactPhone: lead.phone,
         sourceId: lead.sourceId,
+        homePostalCode: lead.postalCode,
       });
     }
+  }
+  if (customer && lead.postalCode && !customer.homePostalCode) {
+    customer = await updateCustomer(organizationId, customer.id, {
+      homePostalCode: lead.postalCode,
+    });
   }
 
   const updated = await db.lead.update({
@@ -382,6 +427,7 @@ export async function importLeads(
     lastName?: string;
     email?: string;
     notes?: string;
+    postalCode?: string;
     previousProvider?: string;
     externalId?: string;
     campaignName?: string;

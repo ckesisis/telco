@@ -13,6 +13,7 @@ import { listLeadStages } from "@/lib/services/lead-status.service";
 import { formatDateTime } from "@/lib/utils";
 import { getMemberProfiles } from "@/lib/services/catalog.service";
 import { LeadActions } from "./lead-actions";
+import { LeadPostalEditor } from "./lead-postal-editor";
 import { LeadAssignee } from "../lead-assignee";
 import { LeadCallForm } from "./lead-call-form";
 import { LeadProspectingForm, type ProspectAnswer } from "./lead-prospecting-form";
@@ -201,6 +202,10 @@ export default async function LeadDetailPage({
           </CardHeader>
           <CardContent className="grid gap-4 text-sm sm:grid-cols-2">
             <Fact label="Email" value={lead.email ?? "—"} />
+            <Fact
+              label="Τ.Κ."
+              value={<LeadPostalEditor leadId={lead.id} initialPostalCode={lead.postalCode} />}
+            />
             <Fact label="Προηγούμενος Πάροχος" value={lead.previousProvider ?? "—"} />
             <Fact label="Δημιουργήθηκε" value={formatDateTime(lead.createdAt)} />
             <Fact

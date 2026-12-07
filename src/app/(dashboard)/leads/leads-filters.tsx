@@ -26,6 +26,8 @@ export type LeadFilters = {
   from: string;
   to: string;
   campaign: string;
+  postal: string;
+  sort: "" | "postal";
   // Prospecting (Leads list only)
   service?: string;
   contract?: string;
@@ -40,6 +42,8 @@ export const EMPTY_LEAD_FILTERS: LeadFilters = {
   from: "",
   to: "",
   campaign: "",
+  postal: "",
+  sort: "",
   service: "",
   contract: "",
   provider: "",
@@ -62,6 +66,8 @@ export function leadsHref(
   if (filters.from) params.set("from", filters.from);
   if (filters.to) params.set("to", filters.to);
   if (filters.campaign) params.set("campaign", filters.campaign);
+  if (filters.postal) params.set("postal", filters.postal);
+  if (filters.sort === "postal") params.set("sort", "postal");
   if (filters.service) params.set("service", filters.service);
   if (filters.contract) params.set("contract", filters.contract);
   if (filters.provider) params.set("provider", filters.provider);
@@ -136,6 +142,8 @@ export function LeadsFilters({
       filters.from ||
       filters.to ||
       filters.campaign ||
+      filters.postal ||
+      filters.sort === "postal" ||
       filters.service ||
       filters.contract ||
       filters.provider ||
@@ -169,7 +177,7 @@ export function LeadsFilters({
             <Input
               name="q"
               defaultValue={filters.q}
-              placeholder="Τηλέφωνο, όνομα, email ή πηγή"
+              placeholder="Τηλέφωνο, όνομα, Τ.Κ. ή πηγή"
             />
           </Field>
         </div>
@@ -229,6 +237,24 @@ export function LeadsFilters({
                 {name}
               </option>
             ))}
+          </select>
+        </Field>
+      </div>
+
+      <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Field label="Τ.Κ. (πρόθεμα)">
+          <Input
+            name="postal"
+            defaultValue={filters.postal}
+            placeholder="π.χ. 104"
+            inputMode="numeric"
+            maxLength={5}
+          />
+        </Field>
+        <Field label="Ταξινόμηση">
+          <select name="sort" defaultValue={filters.sort} className={controlClass}>
+            <option value="">Νεότερα</option>
+            <option value="postal">Τ.Κ.</option>
           </select>
         </Field>
       </div>
@@ -299,6 +325,12 @@ export function LeadsFilters({
           )}
           {filters.campaign && (
             <Chip href={href({ ...filters, campaign: "" })}>{filters.campaign}</Chip>
+          )}
+          {filters.postal && (
+            <Chip href={href({ ...filters, postal: "" })}>Τ.Κ. {filters.postal}</Chip>
+          )}
+          {filters.sort === "postal" && (
+            <Chip href={href({ ...filters, sort: "" })}>Ταξινόμηση: Τ.Κ.</Chip>
           )}
           {filters.service && (
             <Chip href={href({ ...filters, service: "" })}>

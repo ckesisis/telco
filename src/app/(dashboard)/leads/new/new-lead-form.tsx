@@ -35,6 +35,7 @@ export default function NewLeadPage({
     firstName: "",
     lastName: "",
     email: "",
+    postalCode: "",
     previousProvider: "",
     notes: "",
     sourceId: sources[0]?.id ?? "",
@@ -111,6 +112,16 @@ export default function NewLeadPage({
                 type="email"
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Τ.Κ.</Label>
+              <Input
+                value={form.postalCode}
+                onChange={(e) => setForm({ ...form, postalCode: e.target.value })}
+                placeholder="π.χ. 10431"
+                inputMode="numeric"
+                maxLength={10}
               />
             </div>
             <div className="space-y-2">

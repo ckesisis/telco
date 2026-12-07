@@ -531,6 +531,7 @@ model Lead {
   lastName          String?
   phone             String
   email             String?
+  postalCode        String?
   previousProvider  String?
   notes             String?
   campaignName      String?
@@ -563,6 +564,7 @@ model Lead {
   @@unique([organizationId, sourceId, externalId])
   @@index([organizationId])
   @@index([organizationId, assignedUserId, callbackAt])
+  @@index([organizationId, postalCode])
   @@index([statusId])
   @@index([phone])
   @@map("lead")

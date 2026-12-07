@@ -20,6 +20,7 @@ export type LeadTableRow = {
   phone: string;
   name: string;
   email: string;
+  postalCode: string;
   previousProvider: string;
   contractExpiry: string;
   source: string;
@@ -49,6 +50,8 @@ function cell(
       return lead.name;
     case "email":
       return lead.email;
+    case "postalCode":
+      return lead.postalCode;
     case "previousProvider":
       return lead.previousProvider;
     case "contractExpiry":

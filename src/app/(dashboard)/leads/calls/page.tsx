@@ -28,6 +28,8 @@ function callsHref(
   if (filters.from) params.set("from", filters.from);
   if (filters.to) params.set("to", filters.to);
   if (filters.campaign) params.set("campaign", filters.campaign);
+  if (filters.postal) params.set("postal", filters.postal);
+  if (filters.sort === "postal") params.set("sort", "postal");
   if (pages.tab === "callbacks") params.set("tab", "callbacks");
   if (pages.due && pages.due > 1) params.set("due", String(pages.due));
   if (pages.scheduled && pages.scheduled > 1) params.set("scheduled", String(pages.scheduled));
@@ -113,6 +115,8 @@ export default async function CallListPage({
     from?: string;
     to?: string;
     campaign?: string;
+    postal?: string;
+    sort?: string;
     due?: string;
     scheduled?: string;
     tab?: string;
@@ -127,7 +131,9 @@ export default async function CallListPage({
   const from = params.from?.trim() ?? "";
   const to = params.to?.trim() ?? "";
   const campaign = params.campaign?.trim() ?? "";
-  const filters: LeadFilters = { q: query, status, from, to, campaign };
+  const postal = params.postal?.trim() ?? "";
+  const sort = params.sort === "postal" ? "postal" : "";
+  const filters: LeadFilters = { q: query, status, from, to, campaign, postal, sort };
   const duePage = pageNumber(params.due);
   const scheduledPage = pageNumber(params.scheduled);
 
@@ -138,6 +144,8 @@ export default async function CallListPage({
       from: from || undefined,
       to: to || undefined,
       campaign: campaign || undefined,
+      postal: postal || undefined,
+      sort: sort || undefined,
       duePage,
       scheduledPage,
     }),
@@ -145,7 +153,9 @@ export default async function CallListPage({
     listLeadCampaigns(ctx.organizationId, ctx),
   ]);
   const { due, scheduled } = result;
-  const filtered = Boolean(query || status.length > 0 || from || to || campaign);
+  const filtered = Boolean(
+    query || status.length > 0 || from || to || campaign || postal || sort === "postal"
+  );
   const tab = params.tab === "callbacks" ? "callbacks" : "due";
   const visible = tab === "callbacks" ? scheduled : due;
 
@@ -155,6 +165,7 @@ export default async function CallListPage({
         {lead.phone}
       </a>,
       [lead.firstName, lead.lastName].filter(Boolean).join(" ") || "—",
+      lead.postalCode ?? "—",
       lead.source.name,
       lead.campaignName ?? "—",
       <Badge key={lead.id} style={{ backgroundColor: lead.status.color, color: "#fff" }}>
@@ -176,6 +187,7 @@ export default async function CallListPage({
   const headers = [
     "Τηλέφωνο",
     "Όνομα",
+    "Τ.Κ.",
     "Πηγή",
     "Campaign",
     "Κατάσταση",
