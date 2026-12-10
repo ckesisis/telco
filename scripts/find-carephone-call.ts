@@ -78,6 +78,8 @@ function request(
       },
       (res) => {
         const chunks: Buffer[] = [];
+        const remoteAddress = res.socket?.remoteAddress;
+        const remotePort = res.socket?.remotePort;
         res.on("data", (chunk: Buffer) => chunks.push(chunk));
         res.on("end", () => {
           resolve({
@@ -85,8 +87,8 @@ function request(
             statusMessage: res.statusMessage,
             headers: res.headers,
             rawBody: Buffer.concat(chunks).toString("utf8"),
-            remoteAddress: res.socket.remoteAddress ?? undefined,
-            remotePort: res.socket.remotePort ?? undefined,
+            remoteAddress,
+            remotePort,
           });
         });
       },

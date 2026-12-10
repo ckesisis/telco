@@ -94,9 +94,9 @@ function queueWhere(
   return {
     organizationId,
     ...(seesAllRecords(ctx.role) ? {} : { assignedUserId: ctx.userId }),
-    // The call queue only works on new leads (the default "Νέα leads" stage).
+    // Open leads only. Which stages count depends on the bucket (see listCallQueue):
+    // new leads must be in the default stage, scheduled callbacks may be in any open stage.
     status: {
-      isDefault: true,
       isClosed: false,
       isConverted: false,
       ...(statuses.length > 0 ? { id: { in: statuses } } : {}),
@@ -151,12 +151,26 @@ export async function listCallQueue(
   const sort = filters?.sort;
   const [due, scheduled] = await Promise.all([
     listBucket(
-      { ...base, OR: [{ callbackAt: null }, { callbackAt: { lte: now } }] },
+      {
+        AND: [
+          base,
+          {
+            OR: [
+              // New leads not yet called (default stage only).
+              { callbackAt: null, status: { isDefault: true } },
+              // Callbacks whose time has come, in any open stage.
+              { callbackAt: { lte: now } },
+            ],
+          },
+        ],
+      },
       queueOrderBy(sort, "due"),
       filters?.duePage ?? 1
     ),
     listBucket(
-      { ...base, callbackAt: { gt: now } },
+      // Future callbacks, in any open stage: agents usually move the lead out of
+      // the default stage when they schedule one.
+      { AND: [base, { callbackAt: { gt: now } }] },
       queueOrderBy(sort, "scheduled"),
       filters?.scheduledPage ?? 1
     ),
